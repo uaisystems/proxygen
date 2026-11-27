@@ -6,6 +6,8 @@ internal static class Program
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm(args.Contains("--preview", StringComparer.OrdinalIgnoreCase)));
+        Application.Run(new MainForm(
+            args.Contains("--preview", StringComparer.OrdinalIgnoreCase),
+            args.Contains("--autostart", StringComparer.OrdinalIgnoreCase)));
     }
 }

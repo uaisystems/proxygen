@@ -6,8 +6,8 @@ internal sealed class ProxySettings
     public string Username { get; set; } = "proxy";
     public string Password { get; set; } = "";
     public bool UseUpnp { get; set; } = true;
-    public bool StartWithWindows { get; set; }
-    public bool AutoStartProxy { get; set; }
+    public bool StartWithWindows { get; set; } = true;
+    public bool AutoStartProxy { get; set; } = true;
 }
 
 internal static class AppPaths

@@ -38,6 +38,7 @@ As conexões de saída usam a internet e o IP público da residência onde o Pro
 - tentativa de encaminhamento de porta por UPnP;
 - atalho para configurar o Firewall do Windows;
 - inicialização opcional junto com o Windows;
+- operação automática em segundo plano pela bandeja do sistema;
 - executável único e autocontido;
 - interface Fluent inspirada no Windows 11;
 - código aberto sob licença MIT.
@@ -52,10 +53,14 @@ Baixe o artefato `ProxyGen-win-x64` na execução mais recente do [GitHub Action
 
 1. Abra `ProxyGen.exe`.
 2. Escolha usuário, senha e porta — `1080` é o padrão.
-3. Clique em **Abrir acesso no Firewall** e confirme a solicitação do Windows.
+3. Clique em **Iniciar proxy** e confirme a solicitação do Firewall do Windows na primeira vez.
 4. Mantenha a opção UPnP habilitada para tentar configurar o roteador automaticamente.
-5. Clique em **Iniciar proxy**.
-6. Copie o endereço gerado para a aplicação que consumirá o proxy.
+5. Copie o endereço gerado para a aplicação que consumirá o proxy.
+
+Depois da primeira configuração, o ProxyGen inicia com o Windows, reabre o proxy e fica na bandeja do sistema automaticamente. Fechar a janela apenas a oculta; use **Encerrar** no menu do ícone próximo ao relógio para desligar completamente.
+
+> [!NOTE]
+> O Windows exige uma confirmação administrativa uma única vez para criar a regra de firewall. Essa confirmação não pode ser automatizada com segurança. Depois que a regra existe, reinicializações e reconexões não pedem nova permissão enquanto a porta não for alterada.
 
 > [!IMPORTANT]
 > Nunca publique o endereço gerado. Ele contém as credenciais de acesso ao seu computador.

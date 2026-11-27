@@ -34,7 +34,7 @@ internal static class SettingsStore
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true)
                         ?? Registry.CurrentUser.CreateSubKey(RunKey);
         if (settings.StartWithWindows)
-            key.SetValue("ProxyGen", $"\"{Environment.ProcessPath}\"");
+            key.SetValue("ProxyGen", $"\"{Environment.ProcessPath}\" --autostart");
         else
             key.DeleteValue("ProxyGen", throwOnMissingValue: false);
     }

@@ -74,24 +74,48 @@ internal sealed class UpnpPortMapper : IDisposable
 
 internal static class FirewallManager
 {
-    public static void AllowPort(int port, IWin32Window owner)
+    public static async Task<(bool Success, string Message)> EnsurePortAllowedAsync(int port, IWin32Window owner)
     {
+        var ruleName = $"ProxyGen SOCKS5 {port}";
         try
         {
-            Process.Start(new ProcessStartInfo("netsh.exe")
+            if (RuleExists(ruleName))
+                return (true, "Regra do Firewall do Windows já está configurada.");
+
+            var process = Process.Start(new ProcessStartInfo("netsh.exe")
             {
                 UseShellExecute = true,
                 Verb = "runas",
-                Arguments = $"advfirewall firewall add rule name=\"ProxyGen SOCKS5 {port}\" dir=in action=allow protocol=TCP localport={port}",
+                Arguments = $"advfirewall firewall add rule name=\"{ruleName}\" dir=in action=allow protocol=TCP localport={port}",
                 WindowStyle = ProcessWindowStyle.Hidden
-            })?.WaitForExit();
-            MessageBox.Show(owner, "Regra solicitada ao Firewall do Windows.", "ProxyGen",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            });
+            if (process is null)
+                return (false, "Não foi possível iniciar a configuração do firewall.");
+            await process.WaitForExitAsync();
+            return process.ExitCode == 0
+                ? (true, "Acesso criado no Firewall do Windows.")
+                : (false, $"O Firewall do Windows retornou o código {process.ExitCode}.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return (false, "A confirmação do Firewall do Windows foi cancelada.");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(owner, "Não foi possível alterar o firewall: " + ex.Message, "ProxyGen",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return (false, "Não foi possível configurar o firewall: " + ex.Message);
         }
+    }
+
+    private static bool RuleExists(string ruleName)
+    {
+        try
+        {
+            var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
+            if (type is null) return false;
+            dynamic policy = Activator.CreateInstance(type)!;
+            var rule = policy.Rules.Item(ruleName);
+            return rule is not null;
+        }
+        catch { return false; }
     }
 }

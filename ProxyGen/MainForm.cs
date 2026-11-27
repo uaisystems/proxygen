@@ -21,7 +21,7 @@ internal sealed class MainForm : Form
     };
     private readonly FluentButton _firewall = new()
     {
-        Text = "Abrir acesso no Firewall", AutoSize = false,
+        Text = "Verificar Firewall", AutoSize = false,
         NormalColor = Color.FromArgb(233, 241, 250), HoverColor = Color.FromArgb(218, 233, 248),
         ForeColor = AppTheme.Blue
     };
@@ -39,10 +39,15 @@ internal sealed class MainForm : Form
     private readonly UpnpPortMapper _upnp = new();
     private ProxySettings _settings = new();
     private readonly bool _previewMode;
+    private readonly bool _launchedAtLogon;
+    private readonly NotifyIcon _tray = new();
+    private bool _allowExit;
+    private bool _proxyActive;
 
-    public MainForm(bool previewMode = false)
+    public MainForm(bool previewMode = false, bool launchedAtLogon = false)
     {
         _previewMode = previewMode;
+        _launchedAtLogon = launchedAtLogon;
         Text = "ProxyGen";
         MinimumSize = new Size(920, 720);
         Size = new Size(980, 760);
@@ -52,12 +57,21 @@ internal sealed class MainForm : Form
         BackColor = AppTheme.Canvas;
         ForeColor = AppTheme.Text;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        ConfigureTray();
         BuildLayout();
         LoadSettings();
         WireEvents();
         Shown += async (_, _) =>
         {
-            if (!_previewMode && _settings.AutoStartProxy) await StartProxyAsync();
+            if (!_previewMode && _settings.AutoStartProxy)
+            {
+                await StartProxyAsync();
+                if (_proxyActive && _launchedAtLogon)
+                {
+                    Hide();
+                    ShowTrayMessage("ProxyGen está ativo", "O proxy iniciou automaticamente e continuará na bandeja.");
+                }
+            }
         };
     }
 
@@ -358,9 +372,15 @@ internal sealed class MainForm : Form
             timer.Start();
         };
         _showPassword.CheckedChanged += (_, _) => _password.UseSystemPasswordChar = !_showPassword.Checked;
-        _firewall.Click += (_, _) => FirewallManager.AllowPort((int)_port.Value, this);
+        _firewall.Click += async (_, _) =>
+        {
+            var result = await FirewallManager.EnsurePortAllowedAsync((int)_port.Value, this);
+            AppendLog(result.Message);
+            MessageBox.Show(this, result.Message, "Firewall do Windows", MessageBoxButtons.OK,
+                result.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        };
         _server.Log += message => Ui(() => AppendLog(message));
-        FormClosing += (_, _) => { _server.Dispose(); _upnp.Dispose(); };
+        FormClosing += OnFormClosing;
     }
 
     private async Task StartProxyAsync()
@@ -372,6 +392,10 @@ internal sealed class MainForm : Form
             SettingsStore.Save(_settings);
             ToggleInputs(false);
             SetState("Iniciando", "Preparando a conexão segura", false, Color.FromArgb(255, 198, 61));
+            var firewall = await FirewallManager.EnsurePortAllowedAsync(_settings.Port, this);
+            AppendLog(firewall.Message);
+            if (!firewall.Success)
+                throw new InvalidOperationException(firewall.Message);
             _server.Start(_settings.Port, _settings.Username, _settings.Password);
             if (_settings.UseUpnp)
             {
@@ -390,10 +414,12 @@ internal sealed class MainForm : Form
                 SetState("Conectado", "Pronto para uso", true, AppTheme.Mint);
                 AppendLog($"Endereço público identificado: {publicIp}:{_settings.Port}");
             }
+            _proxyActive = true;
         }
         catch (Exception ex)
         {
             _server.Stop();
+            _proxyActive = false;
             ToggleInputs(true);
             SetState("Falha ao iniciar", "Revise os detalhes da conexão", false, AppTheme.Danger);
             AppendLog("ERRO: " + ex.Message);
@@ -404,6 +430,7 @@ internal sealed class MainForm : Form
     private async Task StopProxyAsync()
     {
         _server.Stop();
+        _proxyActive = false;
         await _upnp.TryCloseAsync();
         ToggleInputs(true);
         _address.Text = "O endereço aparecerá quando o proxy for iniciado";
@@ -420,10 +447,60 @@ internal sealed class MainForm : Form
         _statusOrb.Active = active;
     }
 
+    private void ConfigureTray()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Abrir ProxyGen", null, (_, _) => RestoreFromTray());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Encerrar", null, (_, _) =>
+        {
+            _allowExit = true;
+            _server.Dispose();
+            _upnp.Dispose();
+            _tray.Visible = false;
+            Close();
+        });
+        _tray.Icon = Icon;
+        _tray.Text = "ProxyGen";
+        _tray.ContextMenuStrip = menu;
+        _tray.Visible = true;
+        _tray.DoubleClick += (_, _) => RestoreFromTray();
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    private void OnFormClosing(object? sender, FormClosingEventArgs e)
+    {
+        if (!_allowExit && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            Hide();
+            ShowTrayMessage("ProxyGen continua ativo", "Use o ícone ao lado do relógio para abrir ou encerrar.");
+            return;
+        }
+
+        _server.Dispose();
+        _upnp.Dispose();
+        _tray.Dispose();
+    }
+
+    private void ShowTrayMessage(string title, string message)
+    {
+        _tray.BalloonTipTitle = title;
+        _tray.BalloonTipText = message;
+        _tray.ShowBalloonTip(3500);
+    }
+
     private void LoadSettings()
     {
         _settings = _previewMode
-            ? new ProxySettings { Username = "proxy", Password = GenerateSecret(), Port = 1080, UseUpnp = true }
+            ? new ProxySettings { Username = "proxy", Password = GenerateSecret(), Port = 1080, UseUpnp = true,
+                StartWithWindows = true, AutoStartProxy = false }
             : SettingsStore.Load();
         if (string.IsNullOrWhiteSpace(_settings.Username)) _settings.Username = "proxy";
         if (string.IsNullOrWhiteSpace(_settings.Password)) _settings.Password = GenerateSecret();

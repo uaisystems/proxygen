@@ -11,6 +11,8 @@ Todas as mudanças relevantes serão documentadas neste arquivo. O projeto segue
 - tentativa de encaminhamento automático de porta por UPnP;
 - integração com o Firewall do Windows;
 - inicialização opcional junto com o Windows;
+- configuração automática do firewall na primeira execução;
+- inicialização automática e operação pela bandeja do sistema;
 - interface inspirada no Fluent Design do Windows 11;
 - logo e ícone próprios;
 - teste automatizado de autenticação, `CONNECT` e tráfego bidirecional.

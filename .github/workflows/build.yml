@@ -1,0 +1,42 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore .\tests\ProxyGen.ProtocolTest\ProxyGen.ProtocolTest.csproj
+
+      - name: Build
+        run: dotnet build .\ProxyGen\ProxyGen.csproj --configuration Release --no-restore
+
+      - name: Protocol smoke test
+        run: dotnet run --project .\tests\ProxyGen.ProtocolTest\ProxyGen.ProtocolTest.csproj --configuration Release --no-restore
+
+      - name: Publish single-file executable
+        run: dotnet publish .\ProxyGen\ProxyGen.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false --no-restore --output .\dist
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProxyGen-win-x64
+          path: dist/ProxyGen.exe
+          if-no-files-found: error

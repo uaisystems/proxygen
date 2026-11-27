@@ -1,0 +1,23 @@
+name: Feature request
+description: Sugira uma melhoria para o ProxyGen
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema
+      description: Qual necessidade esta melhoria resolve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposta
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Impacto de segurança e rede
+      description: A mudança altera autenticação, firewall, UPnP ou exposição pública?

@@ -122,6 +122,7 @@ internal sealed class TunnelClient : IDisposable
             try { request = JsonSerializer.Deserialize<OpenRequest>(message.ToArray()); }
             catch (JsonException) { continue; }
             if (request is not { op: "open", id: not null, host: not null }) continue;
+            Log?.Invoke($"Pedido do PromoGen: {request.host}:{request.port}.");
             _ = HandleOpenAsync(request, control, sendLock, key, token);
         }
     }
@@ -161,13 +162,28 @@ internal sealed class TunnelClient : IDisposable
             }
 
             using var data = NewSocket(key);
-            await data.ConnectAsync(new Uri($"{key.Url}/data?id={Uri.EscapeDataString(request.id!)}"), token);
+            try
+            {
+                await data.ConnectAsync(new Uri($"{key.Url}/data?id={Uri.EscapeDataString(request.id!)}"), token);
+            }
+            catch (WebSocketException ex)
+            {
+                var status = data.HttpStatusCode == 0 ? ex.Message : $"HTTP {(int)data.HttpStatusCode}";
+                Log?.Invoke($"Falha ao abrir o canal de dados com o PromoGen ({status}).");
+                return;
+            }
+            Log?.Invoke($"PromoGen → {request.host}:{request.port} pela internet desta casa.");
             await PumpAsync(target.GetStream(), data, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (OperationCanceledException) { await FailAsync("tempo esgotado"); }
+        catch (OperationCanceledException)
+        {
+            Log?.Invoke($"{request.host}:{request.port} não respondeu em 10 s.");
+            await FailAsync("tempo esgotado");
+        }
         catch (SocketException ex)
         {
+            Log?.Invoke($"Não consegui conectar em {request.host}:{request.port}: {ex.SocketErrorCode}.");
             await FailAsync(ex.SocketErrorCode switch
             {
                 SocketError.ConnectionRefused => "o destino recusou a conexão",
@@ -178,6 +194,11 @@ internal sealed class TunnelClient : IDisposable
             });
         }
         catch (Exception ex) when (ex is WebSocketException or IOException) { }
+        catch (Exception ex)
+        {
+            Log?.Invoke($"Erro no pedido para {request.host}:{request.port}: {ex.Message}");
+            await FailAsync("erro no ProxyGen");
+        }
         finally { Interlocked.Decrement(ref _streams); }
 
         async Task FailAsync(string reason)

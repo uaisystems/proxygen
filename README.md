@@ -86,6 +86,16 @@ O ProxyGen tenta criar o encaminhamento via UPnP. Se o log informar falha, confi
 
 Conexões sob CGNAT normalmente não aceitam acessos diretos da internet. Compare o IP WAN do roteador com o IP público exibido pelo ProxyGen. Faixas privadas ou compartilhadas, especialmente `100.64.0.0/10`, indicam que pode ser necessário solicitar um IPv4 público à operadora.
 
+### Túnel para o PromoGen (sem abrir porta, funciona com CGNAT)
+
+Em vez de esperar conexões, o ProxyGen pode ligar **para** o servidor do [PromoGen](https://promogen.uaisystems.com.br) e manter um túnel aberto (WebSocket seguro). Nada precisa ser aberto no roteador.
+
+1. No PromoGen: **Configurações → WhatsApp → IP fixo → Gerar chave do ProxyGen**.
+2. No ProxyGen: cole a chave (`pgt1...`) no cartão **PromoGen** e clique em **Conectar ao PromoGen**.
+3. No PromoGen: **Testar conexão** mostra o IP de saída, que é o da sua casa.
+
+O servidor só pode pedir conexões para endereços públicos da internet nas portas 80, 443 e 5222. Rede local, roteador e o próprio PC ficam bloqueados. A chave fica em `settings.json`; trocar a chave no PromoGen desconecta este PC na hora.
+
 ## Segurança
 
 - Use uma senha longa, exclusiva e gerada pelo aplicativo.

@@ -8,6 +8,8 @@ internal sealed class ProxySettings
     public bool UseUpnp { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;
     public bool AutoStartProxy { get; set; } = true;
+    /// <summary>Chave do túnel do PromoGen (pgt1...). Vazia: túnel desligado.</summary>
+    public string PromoGenKey { get; set; } = "";
 }
 
 internal static class AppPaths

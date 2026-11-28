@@ -35,6 +35,10 @@ internal sealed class MainForm : Form
         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None,
         BackColor = Color.White, ForeColor = AppTheme.Muted, Font = AppTheme.Body(8.8f), Dock = DockStyle.Fill
     };
+    private readonly TextBox _promoKey = new() { UseSystemPasswordChar = true, PlaceholderText = "Cole a chave pgt1... do PromoGen" };
+    private readonly FluentButton _tunnelButton = new() { Text = "Conectar ao PromoGen", Width = 190 };
+    private readonly Label _tunnelStatus = new() { Text = "Desligado", AutoSize = true };
+    private readonly TunnelClient _tunnel = new();
     private readonly Socks5Server _server = new();
     private readonly UpnpPortMapper _upnp = new();
     private ProxySettings _settings = new();
@@ -49,8 +53,8 @@ internal sealed class MainForm : Form
         _previewMode = previewMode;
         _launchedAtLogon = launchedAtLogon;
         Text = "ProxyGen";
-        MinimumSize = new Size(920, 720);
-        Size = new Size(980, 760);
+        MinimumSize = new Size(920, 840);
+        Size = new Size(980, 880);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = AppTheme.Body(9.5f);
@@ -63,6 +67,11 @@ internal sealed class MainForm : Form
         WireEvents();
         Shown += async (_, _) =>
         {
+            if (!_previewMode && !string.IsNullOrWhiteSpace(_settings.PromoGenKey))
+            {
+                try { _tunnel.Start(_settings.PromoGenKey); }
+                catch (FormatException ex) { AppendLog("ERRO: " + ex.Message); }
+            }
             if (!_previewMode && _settings.AutoStartProxy)
             {
                 await StartProxyAsync();
@@ -172,9 +181,10 @@ internal sealed class MainForm : Form
     {
         var content = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, BackColor = AppTheme.Canvas, RowCount = 4, ColumnCount = 1,
+            Dock = DockStyle.Fill, BackColor = AppTheme.Canvas, RowCount = 5, ColumnCount = 1,
             Padding = new Padding(8, 4, 2, 2)
         };
+        content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -198,7 +208,8 @@ internal sealed class MainForm : Form
         content.Controls.Add(header, 0, 0);
         content.Controls.Add(BuildSettingsCard(), 0, 1);
         content.Controls.Add(BuildAddressCard(), 0, 2);
-        content.Controls.Add(BuildActivityCard(), 0, 3);
+        content.Controls.Add(BuildTunnelCard(), 0, 3);
+        content.Controls.Add(BuildActivityCard(), 0, 4);
         return content;
     }
 
@@ -304,6 +315,84 @@ internal sealed class MainForm : Form
         return card;
     }
 
+    private Control BuildTunnelCard()
+    {
+        var card = new RoundedPanel
+        {
+            Dock = DockStyle.Top, Height = 112, Radius = 16, ForeColor = AppTheme.Surface,
+            BorderColor = AppTheme.Border, Padding = new Padding(20, 14, 16, 14), Margin = new Padding(0, 0, 0, 14)
+        };
+        var table = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.White, ColumnCount = 2, RowCount = 3 };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        table.Controls.Add(new Label
+        {
+            Text = "PROMOGEN · SEM ABRIR PORTA (FUNCIONA COM CGNAT)", AutoSize = true,
+            Font = AppTheme.Body(7.8f, FontStyle.Bold), ForeColor = AppTheme.Blue
+        }, 0, 0);
+        _promoKey.Dock = DockStyle.Fill;
+        _promoKey.Font = AppTheme.Body(9.5f);
+        _promoKey.BorderStyle = BorderStyle.FixedSingle;
+        _promoKey.BackColor = Color.FromArgb(248, 250, 252);
+        _promoKey.Margin = new Padding(0, 7, 10, 0);
+        table.Controls.Add(_promoKey, 0, 1);
+        _tunnelButton.Dock = DockStyle.Fill;
+        _tunnelButton.Margin = new Padding(8, 3, 0, 3);
+        table.Controls.Add(_tunnelButton, 1, 0);
+        table.SetRowSpan(_tunnelButton, 2);
+        _tunnelStatus.Font = AppTheme.Body(8.6f);
+        _tunnelStatus.ForeColor = AppTheme.Muted;
+        _tunnelStatus.Margin = new Padding(0, 6, 0, 0);
+        table.Controls.Add(_tunnelStatus, 0, 2);
+        table.SetColumnSpan(_tunnelStatus, 2);
+        card.Controls.Add(table);
+        return card;
+    }
+
+    private void ToggleTunnel()
+    {
+        if (_tunnel.Running)
+        {
+            _tunnel.Stop();
+            _settings.PromoGenKey = "";
+            SaveQuietly();
+            AppendLog("Túnel do PromoGen desligado.");
+            return;
+        }
+        try
+        {
+            TunnelKey.Parse(_promoKey.Text); // valida antes de guardar
+            _settings.PromoGenKey = _promoKey.Text.Trim();
+            SaveQuietly();
+            _tunnel.Start(_settings.PromoGenKey);
+        }
+        catch (FormatException ex)
+        {
+            AppendLog("ERRO: " + ex.Message);
+            MessageBox.Show(this, ex.Message, "ProxyGen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void SaveQuietly()
+    {
+        if (_previewMode) return;
+        try { SettingsStore.Save(_settings); }
+        catch (Exception ex) { AppendLog("Não foi possível salvar as configurações: " + ex.Message); }
+    }
+
+    private void ShowTunnelState(TunnelState state)
+    {
+        (_tunnelStatus.Text, _tunnelStatus.ForeColor) = state switch
+        {
+            TunnelState.Online => ("● Conectado: o PromoGen sai pela internet desta casa.", AppTheme.Mint),
+            TunnelState.Connecting => ("● Conectando ao PromoGen…", Color.FromArgb(214, 158, 0)),
+            TunnelState.InvalidKey => ("● Chave recusada. Gere outra no PromoGen e cole aqui.", AppTheme.Danger),
+            _ => ("Desligado. Gere a chave em PromoGen → Configurações → WhatsApp.", AppTheme.Muted)
+        };
+        _tunnelButton.Text = _tunnel.Running ? "Desconectar" : "Conectar ao PromoGen";
+        _promoKey.Enabled = !_tunnel.Running;
+    }
+
     private Control BuildActivityCard()
     {
         var card = new RoundedPanel
@@ -380,6 +469,9 @@ internal sealed class MainForm : Form
                 result.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         };
         _server.Log += message => Ui(() => AppendLog(message));
+        _tunnel.Log += message => Ui(() => AppendLog(message));
+        _tunnel.StateChanged += state => Ui(() => ShowTunnelState(state));
+        _tunnelButton.Click += (_, _) => ToggleTunnel();
         FormClosing += OnFormClosing;
     }
 
@@ -455,6 +547,7 @@ internal sealed class MainForm : Form
         menu.Items.Add("Encerrar", null, (_, _) =>
         {
             _allowExit = true;
+            _tunnel.Dispose();
             _server.Dispose();
             _upnp.Dispose();
             _tray.Visible = false;
@@ -484,6 +577,7 @@ internal sealed class MainForm : Form
             return;
         }
 
+        _tunnel.Dispose();
         _server.Dispose();
         _upnp.Dispose();
         _tray.Dispose();
@@ -509,13 +603,15 @@ internal sealed class MainForm : Form
         _password.Text = _settings.Password;
         _useUpnp.Checked = _settings.UseUpnp;
         _startWithWindows.Checked = _settings.StartWithWindows;
+        _promoKey.Text = _settings.PromoGenKey;
+        ShowTunnelState(TunnelState.Off);
     }
 
     private ProxySettings ReadSettings() => new()
     {
         Port = (int)_port.Value, Username = _username.Text.Trim(), Password = _password.Text,
         UseUpnp = _useUpnp.Checked, StartWithWindows = _startWithWindows.Checked,
-        AutoStartProxy = _startWithWindows.Checked
+        AutoStartProxy = _startWithWindows.Checked, PromoGenKey = _settings.PromoGenKey
     };
 
     private static void Validate(ProxySettings settings)

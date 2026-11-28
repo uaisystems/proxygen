@@ -3,6 +3,47 @@ using System.Net.Sockets;
 using System.Text;
 using ProxyGen;
 
+// Modo usado pelo teste de ponta a ponta do PromoGen: liga o túnel e fica conectado.
+var tunnelArg = Array.IndexOf(args, "--tunnel");
+if (tunnelArg >= 0)
+{
+    using var tunnel = new TunnelClient { AllowPrivateTargets = true };
+    tunnel.Log += Console.WriteLine;
+    tunnel.StateChanged += state => Console.WriteLine("estado: " + state);
+    tunnel.Start(args[tunnelArg + 1]);
+    await Task.Delay(TimeSpan.FromSeconds(int.Parse(args.ElementAtOrDefault(tunnelArg + 2) ?? "20")));
+    return;
+}
+
+// Túnel: só destinos públicos e chave bem formada.
+foreach (var (ip, expected) in new[]
+{
+    ("157.240.12.53", true), ("2a03:2880:f20d::1", true), ("2804:7508:303d:5500::1", true),
+    ("127.0.0.1", false), ("10.1.2.3", false), ("192.168.0.1", false), ("172.20.0.1", false),
+    ("100.64.0.1", false), ("169.254.1.1", false), ("::1", false), ("fe80::1", false),
+    ("fd00::1", false), ("::ffff:192.168.0.1", false), ("2001:db8::1", false), ("224.0.0.1", false)
+})
+{
+    if (TunnelClient.IsPublic(IPAddress.Parse(ip)) != expected)
+        throw new Exception($"IsPublic({ip}) deveria ser {expected}.");
+}
+var parsed = TunnelKey.Parse("pgt1.d3NzOi8vcHJvbW9nZW4uZXhhbXBsZS5jb20vdHVubmVs.loja.segredo");
+if (parsed.Url != "wss://promogen.example.com/tunnel" || parsed.Secret != "loja.segredo")
+    throw new Exception("Chave do PromoGen lida errado.");
+foreach (var bad in new[] { "", "pgt2.x.y", "pgt1.!!!.a.b", "pgt1.aHR0cDovL3guY29t.a.b" })
+{
+    try { TunnelKey.Parse(bad); throw new Exception($"Chave inválida aceita: {bad}"); }
+    catch (FormatException) { }
+}
+// ws:// sem TLS fora do próprio PC é recusado.
+try
+{
+    TunnelKey.Parse("pgt1." + Convert.ToBase64String(Encoding.UTF8.GetBytes("ws://exemplo.com/tunnel")) + ".a.b");
+    throw new Exception("ws:// externo aceito");
+}
+catch (FormatException) { }
+Console.WriteLine("Túnel: filtro de destinos e chave: OK");
+
 var target = new TcpListener(IPAddress.Loopback, 0);
 target.Start();
 var targetPort = ((IPEndPoint)target.LocalEndpoint).Port;

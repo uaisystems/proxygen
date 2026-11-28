@@ -20,7 +20,7 @@ var echoTask = Task.Run(async () =>
 });
 
 using var client = new TcpClient();
-await client.ConnectAsync(IPAddress.Loopback, proxyPort);
+await client.ConnectAsync(args.Contains("--ipv6") ? IPAddress.IPv6Loopback : IPAddress.Loopback, proxyPort);
 var proxyStream = client.GetStream();
 await proxyStream.WriteAsync(new byte[] { 5, 1, 2 });
 Assert(await Read(proxyStream, 2), new byte[] { 5, 2 }, "negociação");

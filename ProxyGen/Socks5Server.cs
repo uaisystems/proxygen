@@ -18,9 +18,20 @@ internal sealed class Socks5Server : IDisposable
         if (_listener is not null) return;
         _username = username;
         _password = password;
+        var listener = new TcpListener(Socket.OSSupportsIPv6 ? IPAddress.IPv6Any : IPAddress.Any, port);
+        try
+        {
+            if (Socket.OSSupportsIPv6)
+                listener.Server.DualMode = true;
+            listener.Start();
+        }
+        catch
+        {
+            listener.Stop();
+            throw;
+        }
+        _listener = listener;
         _lifetime = new CancellationTokenSource();
-        _listener = new TcpListener(IPAddress.Any, port);
-        _listener.Start();
         Log?.Invoke($"SOCKS5 autenticado escutando neste PC na porta {port}.");
         _ = AcceptLoopAsync(_listener, _lifetime.Token);
     }

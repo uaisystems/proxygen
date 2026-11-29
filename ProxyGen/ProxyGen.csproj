@@ -11,7 +11,9 @@
     <ApplicationIcon>Assets\proxygen.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- WinForms precisa das culturas reais: com modo invariante, trocar o layout
+         do teclado (ex.: pt-BR, 0x0416) dispara CultureNotFoundException. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\proxygen-logo.png" LogicalName="ProxyGen.Assets.proxygen-logo.png" />
